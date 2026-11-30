@@ -6,7 +6,6 @@ import {
   CardMindPrimaryButton,
   CardMindSearchField,
   CardMindSyncStatus,
-  Glyph,
 } from "../components";
 import { DesktopEditorPane } from "../editor_page";
 import { nav, openEditor, routes } from "../navigation";
@@ -54,33 +53,22 @@ export function DesktopSidebar(): JSX.Element {
         onPress={() => openEditor("new")}
         expanded
       />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          height: spacing.xl + spacing.md,
-          paddingLeft: spacing.md,
-          borderLeftWidth: 2,
-          borderLeftColor: colors.accent,
-          backgroundColor: colors.surfaceLow,
-        }}
-      >
-        <Glyph name="notes" size={20} tint={colors.accent} />
-        <View style={{ width: spacing.md }} />
-        <Text
-          style={{
-            flex: 1,
-            color: colors.accent,
-            fontWeight: "600",
-            fontSize: typography.bodyMedium.fontSize,
-          }}
-        >
-          笔记
-        </Text>
-        <Text style={{ color: colors.mutedInk, fontSize: typography.bodyMedium.fontSize - 3 }}>
-          {notes().length}
-        </Text>
-      </View>
+      {/* 「笔记」是当前页：用 accent 色文字（trailing 数量）标识「你在这」，
+          不用 selected 竖条（三栏侧栏导航约定与 CardMindListItem 不同语义）。 */}
+      <CardMindListItem
+        title="笔记"
+        trailing={
+          <Text
+            style={{
+              color: colors.accent,
+              fontSize: typography.caption.fontSize,
+              fontWeight: typography.caption.fontWeight,
+            }}
+          >
+            {notes().length}
+          </Text>
+        }
+      />
       <View style={{ flex: 1 }} />
       <CardMindListItem title="回收站" onPress={() => nav.push(routes.trash)} />
       <CardMindListItem title="设备" onPress={() => nav.push(routes.devices)} />
@@ -116,7 +104,7 @@ export function DesktopListPane(): JSX.Element {
           <Text
             style={{
               color: colors.mutedInk,
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
             }}
           >
             {displayedNotes().length}
