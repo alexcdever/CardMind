@@ -60,7 +60,7 @@ describe('spacing（6 档，迁移自 CardMindSpacing）', () => {
 describe('radii（4 档，迁移自 CardMindRadii）', () => {
   const expected = { sm: 2, md: 4, lg: 6, xl: 8 } as const;
 
-  it('恰好 4 档', () => {
+  it('恰好 5 档', () => {
     assert.deepEqual(Object.keys(radii).sort(), Object.keys(expected).sort());
   });
 
@@ -91,15 +91,16 @@ describe('layout（5 个，迁移自 CardMindLayout）', () => {
   }
 });
 
-describe('typography（4 档，迁移自 CardMindTheme.light textTheme）', () => {
+describe('typography（5 档，迁移自 CardMindTheme.light textTheme + caption）', () => {
   const expected = {
     headlineSmall: { fontSize: 24, lineHeight: 32, fontWeight: 600 },
     titleMedium: { fontSize: 18, lineHeight: 24, fontWeight: 600 },
     bodyMedium: { fontSize: 15, lineHeight: 22 },
     labelLarge: { fontSize: 14, fontWeight: 600 },
+    caption: { fontSize: 12, fontWeight: 500 },
   } as const;
 
-  it('恰好 4 档', () => {
+  it('恰好 5 档', () => {
     assert.deepEqual(
       Object.keys(typography).sort(),
       Object.keys(expected).sort(),

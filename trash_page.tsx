@@ -106,7 +106,7 @@ export function TrashPage(props: { status?: JSX.Element }): JSX.Element {
           <Text
             style={{
               color: colors.danger,
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
               fontWeight: "600",
             }}
           >
@@ -175,7 +175,7 @@ export function TrashPage(props: { status?: JSX.Element }): JSX.Element {
         <Text
           style={{
             color: colors.mutedInk,
-            fontSize: typography.bodyMedium.fontSize - 3,
+            fontSize: typography.caption.fontSize,
           }}
         >
           {() => actionMessage() ?? "恢复/删除后列表自动刷新"}

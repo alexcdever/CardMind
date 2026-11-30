@@ -145,7 +145,7 @@ export function DevicesPage(props: { status?: JSX.Element }): JSX.Element {
                 >
                   <Text
                     style={{
-                      fontSize: typography.bodyMedium.fontSize - 3,
+                      fontSize: typography.caption.fontSize,
                       color: colors.accent,
                       fontWeight: "600",
                     }}
@@ -160,7 +160,7 @@ export function DevicesPage(props: { status?: JSX.Element }): JSX.Element {
                     <Text
                       style={{
                         color: colors.mutedInk,
-                        fontSize: typography.bodyMedium.fontSize - 3,
+                        fontSize: typography.caption.fontSize,
                       }}
                     >
                       点击「搜索附近设备」扫描局域网内的 CardMind 对端。
@@ -172,7 +172,7 @@ export function DevicesPage(props: { status?: JSX.Element }): JSX.Element {
                     <Text
                       style={{
                         color: colors.mutedInk,
-                        fontSize: typography.bodyMedium.fontSize - 3,
+                        fontSize: typography.caption.fontSize,
                       }}
                     >
                       {discovering() ? "正在搜索…" : "未发现附近设备（同一局域网下对方需在设备页显示配对码）。"}
@@ -196,7 +196,7 @@ export function DevicesPage(props: { status?: JSX.Element }): JSX.Element {
             <If when={actionMessage() !== undefined}>
               <Text
                 style={{
-                  fontSize: typography.bodyMedium.fontSize - 3,
+                  fontSize: typography.caption.fontSize,
                   color: colors.mutedInk,
                 }}
               >

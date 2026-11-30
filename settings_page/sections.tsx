@@ -52,7 +52,7 @@ export function SettingRow(props: {
         <If when={props.subtitle !== undefined}>
           <Text
             style={{
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
               color: colors.mutedInk,
               marginTop: spacing.xs,
             }}

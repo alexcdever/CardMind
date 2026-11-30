@@ -1,7 +1,7 @@
 // CardMind 组件库 — 同步状态（P2-5 自 components.tsx 纯结构拆出，声明逐字未改）。
 import type { JSX } from "nsh";
 import { Text, View } from "nsh";
-import { colors, spacing } from "../theme";
+import { colors, spacing, typography } from "../theme";
 import { statusDotSize, tagFontSize } from "./constants";
 
 /** 同步状态：7px 圆点 + 12px 状态字；stale（>24h 未同步）时圆点换 stale 色
@@ -34,7 +34,7 @@ export function CardMindSyncStatus(props: {
         style={{
           color: colors.mutedInk,
           fontSize: tagFontSize.compact,
-          fontWeight: "500",
+          fontWeight: typography.caption.fontWeight,
         }}
       >
         {text()}
