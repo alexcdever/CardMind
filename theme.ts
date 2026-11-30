@@ -53,12 +53,13 @@ interface TypeToken {
   fontWeight?: number;
 }
 
-/** 排版档位，对齐 CardMindTheme.light textTheme（4 档）。 */
+/** 排版档位，对齐 CardMindTheme.light textTheme（4 档）+ caption（ui-unify-selection 新增：正文 -3 的辅文/计数档）。 */
 export const typography = {
   headlineSmall: { fontSize: 24, lineHeight: 32, fontWeight: 600 },
   titleMedium: { fontSize: 18, lineHeight: 24, fontWeight: 600 },
   bodyMedium: { fontSize: 15, lineHeight: 22 },
   labelLarge: { fontSize: 14, fontWeight: 600 },
+  caption: { fontSize: 12, fontWeight: 500 },
 } as const satisfies Record<string, TypeToken>;
 
 /** 字体回退链，对齐 fontFamilyFallback。 */
