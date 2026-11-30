@@ -1,7 +1,7 @@
 // 设备页区块组件（自 devices_page.tsx 纯结构拆出，JSX 逐字保留）。
 import { Text, View, type JSX } from "nsh";
 import { Input } from "nsh/base";
-import { CardMindIconButton, CardMindListItem, Glyph, panel } from "../components";
+import { CardMindIconButton, CardMindListItem, Glyph } from "../components";
 import { colors, layout, radii, spacing, typography } from "../theme";
 import { localIconSize } from "./constants";
 import type { PairedDeviceDto } from "./types";
@@ -38,15 +38,15 @@ export function SectionTitle(props: { text: string }): JSX.Element {
   );
 }
 
-/** 面板容器：surfaceRaised 卡 + border + md 圆角。 */
+/** 面板容器：无边框无圆角的 surfaceRaised 分组容器；组内各行靠各自
+ *  borderBottom hairline 分隔（Panel 本身不画分隔线）。 */
 export function Panel(props: { children?: JSX.Element | JSX.Element[] }): JSX.Element {
   return (
     <View
       style={{
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radii.md,
-        backgroundColor: panel.card,
+        borderWidth: 0,
+        borderRadius: 0,
+        backgroundColor: colors.surfaceRaised,
         padding: spacing.lg,
         gap: spacing.sm,
       }}
@@ -56,7 +56,8 @@ export function Panel(props: { children?: JSX.Element | JSX.Element[] }): JSX.El
   );
 }
 
-/** 本机信息卡（对照 Dart _buildLocalInfo）：设备名 + 短 id + 地址数 + 改名钮。 */
+/** 本机信息（对照 Dart _buildLocalInfo）：设备名 + 短 id + 地址数 + 改名钮；
+ *  与普通 SettingRow 一致的平铺行（hairline 底部分隔），不再是独立卡片。 */
 export function LocalInfoCard(): JSX.Element {
   const shortId = () => {
     const id = deviceId();
@@ -65,12 +66,13 @@ export function LocalInfoCard(): JSX.Element {
   return (
     <View
       style={{
+        minHeight: layout.mobileTouchTarget,
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.md,
-        padding: spacing.lg,
-        borderRadius: radii.lg,
-        backgroundColor: colors.surfaceLow,
+        paddingVertical: spacing.sm,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
       }}
     >
       <View
@@ -128,7 +130,7 @@ export function LocalInfoCard(): JSX.Element {
               </Text>
               <Text
                 style={{
-                  fontSize: typography.bodyMedium.fontSize - 3,
+                  fontSize: typography.caption.fontSize,
                   color: colors.mutedInk,
                   marginTop: spacing.xs,
                 }}
@@ -189,7 +191,7 @@ export function DeviceRow(props: { device: () => PairedDeviceDto }): JSX.Element
           >
             <Text
               style={{
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
                 color:
                   check()?.kind === "failed"
                     ? colors.danger
@@ -216,7 +218,7 @@ export function DeviceRow(props: { device: () => PairedDeviceDto }): JSX.Element
           >
             <Text
               style={{
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
                 color: colors.danger,
                 fontWeight: "600",
               }}
@@ -273,7 +275,7 @@ export function PairModeRow(props: {
         </Text>
         <Text
           style={{
-            fontSize: typography.bodyMedium.fontSize - 3,
+            fontSize: typography.caption.fontSize,
             color: colors.mutedInk,
             marginTop: spacing.xs,
           }}
