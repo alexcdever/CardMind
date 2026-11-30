@@ -1,12 +1,13 @@
 // CardMind 组件库 — 标签（P2-5 自 components.tsx 纯结构拆出，声明逐字未改）。
 import type { JSX } from "nsh";
 import { Text, View } from "nsh";
-import { colors, layout, radii, spacing } from "../theme";
-import { tagDeleteGlyph, tagFontSize, tagPaddingY } from "./constants";
+import { colors, layout, radii, spacing, typography } from "../theme";
+import { activeStripeWidth, tagDeleteGlyph, tagFontSize, tagPaddingY } from "./constants";
 import { Glyph } from "./glyph";
 
 /** 标签：sm 水平内边距 + xs 垂直内边距（comfortable 时 14）+ md 圆角；
- *  selected 时 accent 边框/文字 + 低透明 accent 底。可挂删除 ×（danger 色）。
+ *  selected 时 2px 左 accent 竖条 + accent 文字 + surfaceLow 底（与
+ *  CardMindListItem 同一选中画法）。可挂删除 ×（danger 色）。
  *  对照 CardMindTag。 */
 export function CardMindTag(props: {
   label: string;
@@ -35,12 +36,14 @@ export function CardMindTag(props: {
         minHeight: comfortable() ? layout.mobileTouchTarget : undefined,
         // 单字符标签（如「工」）也满足 ≥48dp 触摸宽度（comfortable 档）。
         minWidth: comfortable() ? layout.mobileTouchTarget : undefined,
-        paddingLeft: spacing.sm,
+        paddingLeft: props.selected ? spacing.sm - activeStripeWidth : spacing.sm,
         paddingRight: showDeleteIcon() ? radii.sm : spacing.sm,
         paddingVertical: comfortable() ? tagPaddingY.comfortable : tagPaddingY.compact,
         borderRadius: radii.md,
         borderWidth: 1,
-        borderColor: props.selected ? colors.accent : colors.border,
+        borderColor: colors.border,
+        borderLeftWidth: props.selected ? activeStripeWidth : 0,
+        borderLeftColor: colors.accent,
         backgroundColor: colors.surfaceLow,
       }}
     >
@@ -48,7 +51,7 @@ export function CardMindTag(props: {
         style={{
           color: props.selected ? colors.accent : colors.mutedInk,
           fontSize: comfortable() ? tagFontSize.comfortable : tagFontSize.compact,
-          fontWeight: "500",
+          fontWeight: typography.caption.fontWeight,
         }}
       >
         {/* 嵌套 Text 让 testID 落在文本 span 上（nsh test 的 spanStyle 只能按 span 的 id 取样式）。 */}
