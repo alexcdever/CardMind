@@ -132,7 +132,7 @@ export function MobileLayout(props: { status?: JSX.Element }): JSX.Element {
           <Glyph name="notes" size={20} tint={tab() === "notes" ? colors.accent : colors.mutedInk} />
           <Text
             style={{
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
               color: tab() === "notes" ? colors.accent : colors.mutedInk,
               fontWeight: "600",
               marginTop: spacing.xs,
@@ -158,7 +158,7 @@ export function MobileLayout(props: { status?: JSX.Element }): JSX.Element {
           <Glyph name="devices" size={20} tint={tab() === "devices" ? colors.accent : colors.mutedInk} />
           <Text
             style={{
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
               color: tab() === "devices" ? colors.accent : colors.mutedInk,
               fontWeight: "600",
               marginTop: spacing.xs,

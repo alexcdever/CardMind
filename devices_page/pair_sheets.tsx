@@ -77,7 +77,7 @@ export function PairChooseSheet(): JSX.Element {
             <Text
               style={{
                 color: colors.danger,
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
               }}
             >
               {() => scanError() ?? ""}
@@ -85,7 +85,7 @@ export function PairChooseSheet(): JSX.Element {
           </If>
           <Text
             style={{
-              fontSize: typography.bodyMedium.fontSize - 3,
+              fontSize: typography.caption.fontSize,
               color: colors.mutedInk,
             }}
           >
@@ -212,7 +212,7 @@ export function PairShowSheet(): JSX.Element {
                   >
                     <Text
                       style={{
-                        fontSize: typography.bodyMedium.fontSize - 3,
+                        fontSize: typography.caption.fontSize,
                         color: colors.accent,
                         fontWeight: "600",
                       }}
@@ -239,7 +239,7 @@ export function PairShowSheet(): JSX.Element {
                 >
                   <Text
                     style={{
-                      fontSize: typography.bodyMedium.fontSize - 3,
+                      fontSize: typography.caption.fontSize,
                       color: colors.accent,
                       fontWeight: "600",
                     }}
@@ -250,7 +250,7 @@ export function PairShowSheet(): JSX.Element {
                 <If when={qrSavedPath() !== undefined}>
                   <Text
                     style={{
-                      fontSize: typography.bodyMedium.fontSize - 3,
+                      fontSize: typography.caption.fontSize,
                       color: colors.mutedInk,
                     }}
                   >
@@ -259,7 +259,7 @@ export function PairShowSheet(): JSX.Element {
                 </If>
                 <Text
                   style={{
-                    fontSize: typography.bodyMedium.fontSize - 3,
+                    fontSize: typography.caption.fontSize,
                     color: colors.mutedInk,
                   }}
                 >
@@ -272,7 +272,7 @@ export function PairShowSheet(): JSX.Element {
             <Text
               style={{
                 color: colors.danger,
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
               }}
             >
               {() => pairError() ?? ""}
@@ -282,7 +282,7 @@ export function PairShowSheet(): JSX.Element {
             <Text
               style={{
                 color: colors.mutedInk,
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
               }}
             >
               等待对方确认后自动完成配对…
@@ -369,7 +369,7 @@ export function PairEnterSheet(): JSX.Element {
             <Text
               style={{
                 color: colors.danger,
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
               }}
             >
               {() => enterError() ?? ""}

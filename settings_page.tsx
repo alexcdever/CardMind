@@ -188,7 +188,7 @@ export function SettingsPage(props: { status?: JSX.Element }): JSX.Element {
                   <Text
                     style={{
                       flex: 1,
-                      fontSize: typography.bodyMedium.fontSize - 3,
+                      fontSize: typography.caption.fontSize,
                       color: colors.mutedInk,
                     }}
                   >
@@ -197,7 +197,7 @@ export function SettingsPage(props: { status?: JSX.Element }): JSX.Element {
                 </View>
                 <Text
                   style={{
-                    fontSize: typography.bodyMedium.fontSize - 3,
+                    fontSize: typography.caption.fontSize,
                     color: colors.mutedInk,
                   }}
                 >
@@ -225,7 +225,7 @@ export function SettingsPage(props: { status?: JSX.Element }): JSX.Element {
             <If when={actionMessage() !== undefined}>
               <Text
                 style={{
-                  fontSize: typography.bodyMedium.fontSize - 3,
+                  fontSize: typography.caption.fontSize,
                   color: colors.mutedInk,
                 }}
               >

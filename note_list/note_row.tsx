@@ -61,7 +61,7 @@ export function NoteRow(props: {
             <Text
               style={{
                 color: colors.mutedInk,
-                fontSize: typography.bodyMedium.fontSize - 3,
+                fontSize: typography.caption.fontSize,
                 fontWeight: "600",
               }}
             >
