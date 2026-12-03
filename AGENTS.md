@@ -6,7 +6,7 @@
 
 | 层 | 技术 | 版本 |
 |---|------|------|
-| 前端 | NSH + TSX（app 源码在仓库根） | nsh 0.7.0（`Cargo.toml` nsh-core/nsh-base；`RichEditor` 做 WYSIWYG 默认编辑 + `Editor` 做 Markdown 源码模式，无 WebView/Tiptap） |
+| 前端 | NSH + TSX（app 源码在仓库根） | nsh 0.8.0（`Cargo.toml` nsh-core/nsh-base；`RichEditor` 做 WYSIWYG 默认编辑 + `Editor` 做 Markdown 源码模式，无 WebView/Tiptap；**0.8.0 起 `insertContent(markdown)` 单行注入内联合并进当前块**——走 `replace_selection(Slice::max_open)`，与 0.7.0 块级插入语义不同，见 editor_page.test.tsx） |
 | 核心逻辑 | Rust | Edition 2024（`Cargo.toml`；与 NSH 外壳同一个 `nsh-app-cardmind` crate，内核在 `src/kernel/`）；CI 用 stable，仓库未固定 toolchain |
 | CRDT 存储 | Loro | 1.17.1（`Cargo.lock`） |
 | 网络层 | iroh | 1.4.1（`Cargo.lock`；直连模式，默认禁用 relay） |
@@ -18,7 +18,9 @@
 NSH (TSX UI, 仓库根) ←→ Rust 内核（src/kernel，与 TSX 外壳同一个 nsh-app-cardmind crate）
                           ├─ LoroDoc (真实信源)
                           ├─ SQLite (读模型)
-                          └─ iroh (网络同步)
+                          ├─ iroh (网络同步：直连 push 协议)
+                          └─ iroh-gossip 0.103 (src/kernel/gossip.rs：保存即广播变更通知，
+                             对端收 Request 后用现有 push 协议拉取——数据面零改动)
 ```
 
 - **读写分离**：所有写入通过 Rust → LoroDoc，投影到 SQLite 供查询
