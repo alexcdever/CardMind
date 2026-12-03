@@ -15,9 +15,11 @@
 //! ```
 //! 环境变量 `COEXIST_FIXTURE_DB` 覆盖夹具源（默认 `%APPDATA%\com.cardmind\cardmind\cardmind.db`）。
 
+#[cfg(target_os = "windows")]
 use nsh_app_cardmind::kernel::store::NoteStore;
 
 /// 旧版 Flutter 数据目录里的 `cardmind.db`（只读，本测试不修改它）。
+#[cfg(target_os = "windows")]
 fn legacy_db() -> std::path::PathBuf {
     if let Ok(p) = std::env::var("COEXIST_FIXTURE_DB") {
         let pb = std::path::PathBuf::from(p);
@@ -34,6 +36,10 @@ fn legacy_db() -> std::path::PathBuf {
 }
 
 #[test]
+// Windows-only 探针：legacy_db() 依赖 %APPDATA% 推导旧版数据目录，
+// macOS/Linux 无该变量会 panic。夹具语义本就是 Windows 数据共存，
+// 非 Windows 平台编译但跳过。
+#[cfg(target_os = "windows")]
 fn reads_fixture_db() {
     let source = legacy_db();
     assert!(
