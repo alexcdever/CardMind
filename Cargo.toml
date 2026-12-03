@@ -19,8 +19,8 @@ strip = true
 test-utils = []
 
 [dependencies]
-nsh-core = "0.7.0"
-nsh-base = "0.7.0"
+nsh-core = "0.8.0"
+nsh-base = "0.8.0"
 
 loro = "1"
 iroh = "1"

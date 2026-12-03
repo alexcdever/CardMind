@@ -303,10 +303,11 @@ test("editor: Markdown 往返保真（wikilink/代码块/段内换行/中文；�
   await app.wait(900);
   await app.waitUntil(() => app.storage()["test.saved"] !== undefined);
   const savedDoc = app.storage()["test.saved"] ?? "";
-  // f7 在初始选区（文档起点）注入 "Z" → 0.7.0 起 insertContent(markdown) 按块语义插入：
-  // "Z" 成为独立段落，原标题保留为下一块（0.4.0 实测并入标题成 "Z标题"；0.7.0 对齐
-  // Tiptap insertContent 的块级语义，见 executor.md 验收标准 4 记录）。
-  expect(savedDoc).toContain("Z\n\n# 标题");
+  // f7 在初始选区（文档起点）注入 "Z" → 0.8.0 起 insertContent(markdown) 改走
+  // replace_selection(Slice::max_open)：单行文本内联合并进当前块，标题成 "Z标题"
+  // （0.7.0 为块级插入 "Z\n\n# 标题"；0.8.0 语义见其新增单测
+  // insert_content_opens_markdown_and_json_at_the_selection，见 executor.md 记录）。
+  expect(savedDoc).toContain("# Z标题");
   expect(savedDoc).toContain("[别名](cardmind://note/note-2)");
   expect(savedDoc).toContain("行一\n行二");
   expect(savedDoc).toContain("```\nconst x = 1;\n```");
@@ -318,7 +319,7 @@ test("editor: Markdown 往返保真（wikilink/代码块/段内换行/中文；�
   await app.waitFor(RICH);
   const reopened = await dumpRich(app);
   expect(reopened.trimEnd()).toBe((app.storage()["test.saved"] ?? "").trimEnd());
-  expect(reopened).toContain("Z\n\n# 标题");
+  expect(reopened).toContain("# Z标题");
   expect(reopened).toContain("```\nconst x = 1;\n```");
 });
 
