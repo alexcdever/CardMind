@@ -50,6 +50,10 @@ qrcode = { version = "0.14", default-features = false }
 rqrr = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 iroh-gossip = "0.103"
+# iroh-gossip 的 GossipSender::broadcast/GossipReceiver 消费 n0-future StreamExt 与
+# bytes::Bytes（只用于通知帧，不带正文）。
+n0-future = "0.3"
+bytes = "1"
 
 # 系统文件对话框（保存/打开自选路径；自选语义要求，不写死目录）。
 # rfd 无 Android 后端（qr.rs 的 save/decode 两函数在 Android 下走 stub，

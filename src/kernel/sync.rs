@@ -45,16 +45,19 @@ pub struct SyncService {
     pending_peer_names: Arc<Mutex<HashMap<String, String>>>,
     /// 本设备名（配对握手时发送给对端；默认取主机名）
     device_name: Mutex<String>,
-    /// 同步开关（决策 6 能力）：false 时调度器暂停推送与拉取。
+    /// 同步开关（决策 6 能力）：false 时调度器暂停推送与拉取（含 gossip 广播）。
     /// 移动端由 Flutter 侧按网络类型（WiFi vs 蜂窝）设置；桌面端恒 true。
-    sync_allowed: AtomicBool,
+    /// Arc 共享：gossip 通知任务读同一实例。
+    sync_allowed: Arc<AtomicBool>,
     /// 待同步笔记 id 集合（本地编辑成功后标记；成功推送后清空）。
     /// 内存态：不持久化（保守正确——重启后经持久化加载重标全部待同步）。
-    pending_dirty: Mutex<HashSet<String>>,
+    /// Arc 共享：gossip 任务在 NeighborUp 时据此决定是否补播 Changed。
+    pending_dirty: Arc<Mutex<HashSet<String>>>,
     /// note_id → 最后成功推送时间（模块 5 待同步计数基础；内存态不持久化）
     last_pushed_at: Mutex<HashMap<String, DateTime<Utc>>>,
-    /// peer_id → 最近已知直连 IP 列表（配对请求/配对目标时记录；供周期推送直连优先）
-    peer_ips: Mutex<HashMap<String, Vec<String>>>,
+    /// peer_id → 最近已知直连 IP 列表（配对请求/配对目标时记录；供周期推送直连优先）。
+    /// Arc 共享：gossip 任务的 Request 响应推送走同一直连优先策略。
+    peer_ips: Arc<Mutex<HashMap<String, Vec<String>>>>,
     connectivity_in_flight: Mutex<HashSet<String>>,
     /// mDNS 发现服务（任务 J 惰性创建）：配对期间广播 + 发起方扫描。
     ///
@@ -80,10 +83,22 @@ pub struct SyncService {
     /// 等待方用 `Receiver::wait_for` 订阅「计数 > 基线」的事件，天然不丢：
     /// 与 `Notify::notify_waiters` 不同，watch 持有最新值，注册晚于发送也不会错过。
     receiver_progress_tx: tokio::sync::watch::Sender<(u64, u64)>,
+    /// gossip 通知 actor（endpoint 上常驻；构造即 spawn，最后 clone drop 即停）。
+    gossip: iroh_gossip::Gossip,
+    /// gossip 通知任务句柄（与 receiver 同生命周期：start/stop 幂等）。
+    gossip_handle: Mutex<crate::kernel::gossip::GossipHandle>,
+    /// 保存 → 变更广播的信号通道（`mark_sync_pending` 置位，gossip 任务消费）。
+    gossip_signal: Arc<crate::kernel::gossip::GossipSignal>,
+    /// gossip 订阅后的发送端槽位：配对成功后 `join_peers` 拉新邻居。
+    gossip_sender_slot: Arc<Mutex<Option<iroh_gossip::GossipSender>>>,
+    /// gossip 邻居数（NeighborUp/Down 维护；诊断/测试探针）。
+    gossip_neighbor_count: Arc<AtomicU64>,
+    /// 已成功发出的 gossip 广播数（Changed/Request 合计；抑制断言锚点）。
+    gossip_broadcast_count: Arc<AtomicU64>,
 }
 
 /// 可被主服务与后台接收任务共享的可变核心状态。
-struct CoreState {
+pub(crate) struct CoreState {
     notes: HashMap<String, NoteCrdt>,
     /// 已彻底删除的笔记 id 集合（墓碑）。删除信息随快照传播，防止
     /// `sync_notes_to_store` 从 Loro 快照重建被删笔记（复活）。
@@ -127,6 +142,8 @@ struct ReceiverContext {
     receiver_connections: Arc<AtomicU64>,
     /// 与 SyncService 同一实例的接收进度通道：计数递增时发送 `(windows, connections)`。
     receiver_progress_tx: tokio::sync::watch::Sender<(u64, u64)>,
+    /// gossip actor：route_incoming 按 ALPN 分流 gossip 连接交给它（未启动订阅时分流拒绝）。
+    gossip: Option<iroh_gossip::Gossip>,
 }
 
 /// 接收器单次 accept 窗口（任务 O：短窗口循环，与配对 accept 轮询同粒度）。
@@ -145,7 +162,7 @@ pub struct NoteCrdt {
     doc: LoroDoc,
 }
 
-const ALPN: &[u8] = b"cardmind-v2";
+pub(crate) const ALPN: &[u8] = b"cardmind-v2";
 const LORO_MAGIC: &[u8; 8] = b"CARDMIND";
 const HEALTH_MAGIC: &[u8; 8] = b"CMHEALTH";
 const HEALTH_ACK: &[u8; 8] = b"CMHACK01";
@@ -320,6 +337,8 @@ enum RoutedIncoming {
         device_id: String,
         name: String,
     },
+    /// gossip 协议连接：已转交 gossip actor（`handle_connection`），无后续帧处理。
+    Gossip,
 }
 
 /// 从 `incoming` 提取对端当前直连 `ip:port`（仅当对端是直连进来而非 relay）。
@@ -407,7 +426,7 @@ impl SyncService {
         let relay_mode = load_relay_mode(data_dir.as_deref())?;
         let endpoint = Endpoint::builder(presets::N0)
             .secret_key(key)
-            .alpns(vec![ALPN.to_vec()])
+            .alpns(vec![ALPN.to_vec(), iroh_gossip::ALPN.to_vec()])
             .relay_mode(relay_mode.clone())
             // iroh mDNS 地址解析：同子网按 peer id 找到对端当前地址。
             // 只在 id-only 兜底寻址（last_ips 过期后）时被用到。
@@ -415,6 +434,8 @@ impl SyncService {
             .bind()
             .await
             .context("bind iroh endpoint")?;
+        // gossip 通知 actor：spawn 在 endpoint 上，入站连接由 route_incoming 按 ALPN 分流。
+        let gossip = iroh_gossip::Gossip::builder().spawn(endpoint.clone());
         let service = Self {
             core: Arc::new(Mutex::new(CoreState {
                 notes: HashMap::new(),
@@ -431,10 +452,10 @@ impl SyncService {
             device_name: Mutex::new(
                 load_device_name(data_dir.as_deref()).unwrap_or_else(default_device_name),
             ),
-            sync_allowed: AtomicBool::new(true),
-            pending_dirty: Mutex::new(HashSet::new()),
+            sync_allowed: Arc::new(AtomicBool::new(true)),
+            pending_dirty: Arc::new(Mutex::new(HashSet::new())),
             last_pushed_at: Mutex::new(HashMap::new()),
-            peer_ips: Mutex::new(HashMap::new()),
+            peer_ips: Arc::new(Mutex::new(HashMap::new())),
             connectivity_in_flight: Mutex::new(HashSet::new()),
             discovery: tokio::sync::Mutex::new(None),
             receiver: Mutex::new(ReceiverHandle::default()),
@@ -445,6 +466,12 @@ impl SyncService {
             receiver_windows: Arc::new(AtomicU64::new(0)),
             receiver_connections: Arc::new(AtomicU64::new(0)),
             receiver_progress_tx: tokio::sync::watch::channel((0, 0)).0,
+            gossip,
+            gossip_handle: Mutex::new(crate::kernel::gossip::GossipHandle::default()),
+            gossip_signal: Arc::new(crate::kernel::gossip::GossipSignal::new()),
+            gossip_sender_slot: Arc::new(Mutex::new(None)),
+            gossip_neighbor_count: Arc::new(AtomicU64::new(0)),
+            gossip_broadcast_count: Arc::new(AtomicU64::new(0)),
         };
         if let Some(path) = &path {
             if path.exists() {
@@ -1211,6 +1238,8 @@ impl SyncService {
             .lock()
             .unwrap()
             .insert(requester.device_id.clone(), requester.ips.clone());
+        // gossip 订阅已启动时把新邻居挂上话题（配对晚于 start_receiver 的场景）。
+        self.gossip_join_peer(&requester.device_id);
 
         // 有真实握手（待确认连接）时：回复本机身份
         let pending = self.pending_pairing.lock().unwrap().take();
@@ -1508,6 +1537,8 @@ impl SyncService {
             .lock()
             .unwrap()
             .insert(response.device_id.clone(), target.ips.clone());
+        // gossip 订阅已启动时把新邻居挂上话题（配对晚于 start_receiver 的场景）。
+        self.gossip_join_peer(&response.device_id);
 
         Ok(PairingResult {
             peer_id: response.device_id,
@@ -2264,7 +2295,14 @@ impl SyncService {
         &self,
         incoming: iroh::endpoint::Incoming,
     ) -> Result<Option<Vec<u8>>> {
-        match route_incoming(incoming, &self.pending_pairing, &self.authorized_peers).await? {
+        match route_incoming(
+            incoming,
+            &self.pending_pairing,
+            &self.authorized_peers,
+            Some(&self.gossip),
+        )
+        .await?
+        {
             RoutedIncoming::Push {
                 sender,
                 data,
@@ -2289,6 +2327,7 @@ impl SyncService {
                 Ok(None)
             }
             RoutedIncoming::Pairing => Ok(None),
+            RoutedIncoming::Gossip => Ok(None),
             RoutedIncoming::DeviceName {
                 sender,
                 device_id,
@@ -2351,12 +2390,14 @@ impl SyncService {
         self.last_pushed_at.lock().unwrap().clone()
     }
 
-    /// 编辑保存即推送：标记笔记待同步（推送由调度器异步执行，不阻塞编辑）。
+    /// 编辑保存即推送：标记笔记待同步（推送由调度器异步执行，不阻塞编辑），
+    /// 并触发 gossip 变更广播信号（去抖后由后台任务发出，同步开关关闭时抑制）。
     fn mark_sync_pending(&self, note_id: &str) {
         self.pending_dirty
             .lock()
             .unwrap()
             .insert(note_id.to_string());
+        self.gossip_signal.signal();
     }
 
     /// 重启后全部视为待同步（last_pushed_at 不持久化，保守正确——对端状态未知）。
@@ -2595,6 +2636,7 @@ impl SyncService {
                 receiver_windows: self.receiver_windows.clone(),
                 receiver_connections: self.receiver_connections.clone(),
                 receiver_progress_tx: self.receiver_progress_tx.clone(),
+                gossip: Some(self.gossip.clone()),
             };
             let join = tokio::spawn(receiver_loop(ctx));
             *guard = ReceiverHandle {
@@ -2602,6 +2644,8 @@ impl SyncService {
                 join: Some(join),
             };
         }
+        // gossip 通知订阅任务与接收器同生命周期（幂等：已运行则不重复 spawn）。
+        self.start_gossip_notify(&store);
         self.emit_log(
             LogEvent::new("receiver.start", "receiver")
                 .with_id(&self.device_id())
@@ -2611,11 +2655,101 @@ impl SyncService {
         Ok(())
     }
 
+    /// 启动 gossip 通知订阅任务（幂等）：订阅配对设备话题，保存后广播变更
+    /// 元数据，收到 `Request` 时用现有 push 协议回推快照。
+    ///
+    /// 失败容错：订阅/spawn 任何一步失败只记日志，不影响接收器本身。
+    fn start_gossip_notify(&self, store: &NoteStore) {
+        let mut guard = self.gossip_handle.lock().unwrap();
+        if guard.join.is_some() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let ctx = crate::kernel::gossip::GossipTaskContext {
+            gossip: self.gossip.clone(),
+            endpoint: self.endpoint.clone(),
+            core: self.core.clone(),
+            pending_dirty: self.pending_dirty.clone(),
+            sync_allowed: self.sync_allowed.clone(),
+            peer_ips: self.peer_ips.clone(),
+            store: store.clone(),
+            relay_mode: self.relay_mode.clone(),
+            log: self.log.clone(),
+            device_id: self.device_id(),
+            signal: self.gossip_signal.clone(),
+            cancel: cancel.clone(),
+            sender_slot: self.gossip_sender_slot.clone(),
+            neighbor_count: self.gossip_neighbor_count.clone(),
+            broadcast_count: self.gossip_broadcast_count.clone(),
+        };
+        let join = tokio::spawn(crate::kernel::gossip::gossip_loop(ctx));
+        *guard = crate::kernel::gossip::GossipHandle {
+            cancel: Some(cancel),
+            join: Some(join),
+        };
+        self.emit_log(
+            LogEvent::new("gossip.notify", "gossip.start")
+                .with_id(&self.device_id())
+                .with_field("action", "success"),
+        );
+    }
+
+    /// 停止 gossip 通知任务（幂等；内部由 stop_receiver 调用，随接收器同停）。
+    async fn stop_gossip_notify(&self) {
+        let (cancel, join) = {
+            let mut guard = self.gossip_handle.lock().unwrap();
+            (guard.cancel.take(), guard.join.take())
+        };
+        *self.gossip_sender_slot.lock().unwrap() = None;
+        if let Some(cancel) = cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(join) = join {
+            // gossip 任务的 select 在两个事件源上都有即时响应；500ms 窗口兜底。
+            let _ = tokio::time::timeout(Duration::from_millis(500), join).await;
+        }
+    }
+
+    /// gossip 邻居数（诊断/测试探针：mesh 就绪等待锚点）。
+    pub fn gossip_neighbor_count(&self) -> u64 {
+        self.gossip_neighbor_count.load(Ordering::Acquire)
+    }
+
+    /// 已发出的 gossip 广播数（诊断/测试探针：广播抑制断言锚点）。
+    pub fn gossip_broadcast_count(&self) -> u64 {
+        self.gossip_broadcast_count.load(Ordering::Acquire)
+    }
+
+    /// 配对成功后把新邻居挂上 gossip 话题（配对晚于 start_receiver 的场景）。
+    fn gossip_join_peer(&self, peer_id: &str) {
+        let Ok(node_id) = peer_id.parse::<iroh::EndpointId>() else {
+            return;
+        };
+        let slot = self.gossip_sender_slot.clone();
+        let log = self.log.clone();
+        let device_id = self.device_id();
+        tokio::spawn(async move {
+            let sender = slot.lock().unwrap().clone();
+            if let Some(sender) = sender
+                && let Err(e) = sender.join_peers(vec![node_id]).await
+            {
+                debug_log::emit_to(
+                    &log,
+                    LogEvent::new("gossip.notify", "gossip.join_peers")
+                        .with_id(&device_id)
+                        .with_field("action", "failed")
+                        .with_error(&e.to_string()),
+                );
+            }
+        });
+    }
+
     /// 停止被动接收任务（幂等；3 秒内返回）。
     ///
     /// 停止后接收任务不再处理新 push；已接受的连接处理完当前帧后退出。
     pub async fn stop_receiver(&self) -> Result<()> {
         let started = std::time::Instant::now();
+        self.stop_gossip_notify().await;
         let (cancel, join) = {
             let mut guard = self.receiver.lock().unwrap();
             let handle = guard.join.take();
@@ -2806,7 +2940,7 @@ impl SyncService {
 // ━━━ 共享核心状态纯函数（任务 O：主服务与后台接收器共用）━━━
 
 /// 全量快照导出（已持锁 core 的纯函数）。
-fn export_core_all(core: &CoreState) -> Result<Vec<u8>> {
+pub(crate) fn export_core_all(core: &CoreState) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     // 墓碑 section 前缀
     buf.extend_from_slice(&(core.tombstones.len() as u32).to_le_bytes());
@@ -2959,9 +3093,30 @@ async fn route_incoming(
     incoming: iroh::endpoint::Incoming,
     pending_pairing: &Mutex<Option<PendingPairing>>,
     authorized_peers: &Mutex<HashSet<String>>,
+    gossip: Option<&iroh_gossip::Gossip>,
 ) -> Result<RoutedIncoming> {
     let remote_ip = direct_ip_port(&incoming);
-    let conn = incoming.accept()?.await.context("accept connection")?;
+    // ALPN 分流必须在帧路由之前：gossip 连接交给 gossip actor，不走 CARDMIND 帧协议。
+    // `Accepting::alpn()` 在握手完成前即可读对端 ALPN（accept() 不阻塞等握手）。
+    let mut accepting = incoming.accept()?;
+    match accepting.alpn().await {
+        Ok(alpn) if alpn == iroh_gossip::ALPN => {
+            let conn = accepting.await.context("accept gossip connection")?;
+            if let Some(gossip) = gossip {
+                gossip
+                    .handle_connection(conn)
+                    .await
+                    .context("hand gossip connection to actor")?;
+            } else {
+                // 订阅任务未启动：不接管 gossip 连接（对端会在超时后重试）。
+                conn.close(1u32.into(), b"gossip not subscribed");
+            }
+            return Ok(RoutedIncoming::Gossip);
+        }
+        Ok(_) => {}
+        Err(e) => anyhow::bail!("read peer ALPN failed: {e:?}"),
+    }
+    let conn = accepting.await.context("accept connection")?;
     // 发送方身份：连接 TLS 证书中的 EndpointId（识别 inbound push 来源，
     // 用于精确更新 last_seen——无需在协议帧中带 sender_id）
     let sender_id = conn.remote_id();
@@ -3077,12 +3232,21 @@ async fn receiver_loop(mut ctx: ReceiverContext) {
             receiver_log(&ctx, "receiver.end", "stopped", None);
             break;
         }
+        // 每轮先让出一次调度权：若 accept 因 endpoint/运行态拆除持续瞬时就绪
+        // （closed 队列 Ready(None)、连接洪峰），单个 poll 不至于自旋到永远——
+        // worker 得以在两次 poll 之间响应 runtime 关闭，避免 drop Runtime 死等。
+        tokio::task::yield_now().await;
         // 注意：sync_allowed 存于 SyncService，接收任务不持有；由 start_receiver
         // 时快照。接收器始终接收（被动通道不阻塞编辑/推送），同步开关只由主服务
         // 在主动同步路径（run_sync_cycle/push）中检查。
         let incoming =
             match tokio::time::timeout(RECEIVER_ACCEPT_WINDOW, ctx.endpoint.accept()).await {
                 Ok(Some(incoming)) => incoming,
+                Ok(None) => {
+                    // endpoint 已关闭：accept 队列不再产生连接，接收任务退出。
+                    receiver_log(&ctx, "receiver.end", "endpoint_closed", None);
+                    break;
+                }
                 _ => {
                     // 窗口超时/无连接：正常空闲，继续下一窗口
                     ctx.idle_windows += 1;
@@ -3157,6 +3321,7 @@ async fn receiver_handle_incoming(
         // pending_pairing（confirm_pairing 仍可完成握手）——验收 9 统一路由
         &ctx.pending_pairing,
         &ctx.authorized_peers,
+        ctx.gossip.as_ref(),
     )
     .await?;
     // 接收器持有 store，是唯一能落库改名帧的路径；顺带把轮询路径暂存的名字一并冲刷。
@@ -3184,6 +3349,8 @@ async fn receiver_handle_incoming(
         }
         // 配对帧：已路由到 pending_pairing，接收器继续等待
         RoutedIncoming::Pairing => return Ok(()),
+        // gossip 连接：已转交 actor，无后续帧处理
+        RoutedIncoming::Gossip => return Ok(()),
         RoutedIncoming::DeviceName {
             sender,
             device_id,
@@ -3466,7 +3633,7 @@ fn encode_envelope(payload: &[u8]) -> Vec<u8> {
 /// 配对帧。若无此前缀，`export_all` 输出首字节 = 墓碑数（u32 LE），墓碑数 = 1
 /// （或 257/513…）时首字节恰为 0x01 = PAIRING_FRAME_REQUEST，推送帧会被误判为
 /// 配对帧而数据丢失。
-fn encode_push_wire(payload: &[u8]) -> Vec<u8> {
+pub(crate) fn encode_push_wire(payload: &[u8]) -> Vec<u8> {
     let mut wire = Vec::with_capacity(LORO_MAGIC.len() + payload.len());
     wire.extend_from_slice(LORO_MAGIC);
     wire.extend_from_slice(payload);
