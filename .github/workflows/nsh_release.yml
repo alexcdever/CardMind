@@ -26,7 +26,7 @@ permissions:
 
 env:
   # CLI 版本必须等于根 Cargo.toml 的 nsh-core/nsh-base 版本，否则 CLI 拒绝。
-  NSH_VERSION: 'v0.7.0'
+  NSH_VERSION: 'v0.8.0'
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -164,7 +164,7 @@ jobs:
         # nsh package --target linux 本地编译 GTK4 runner，需 clang + GTK4/webkitgtk 头文件。
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libssl-dev cmake libwayland-dev libxkbcommon-dev clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y build-essential pkg-config libssl-dev cmake libwayland-dev libxkbcommon-dev clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -246,6 +246,10 @@ jobs:
       - name: Package macos
         # 产物：.nsh/out/cardmind.app（ad hoc 签名，目录形式）。
         run: nsh package . --target macos
+
+      # 打包把 target/ 撑到十几 GB，hdiutil 写 DMG 会因 runner 磁盘满失败——先清 target。
+      - name: Free disk for DMG
+        run: rm -rf target
 
       - name: Create DMG
         run: hdiutil create -volname CardMind -srcfolder .nsh/out/cardmind.app -ov -format UDZO "$GITHUB_WORKSPACE/CardMind-macOS-arm64.dmg"

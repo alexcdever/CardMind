@@ -269,7 +269,7 @@ pub(crate) async fn gossip_loop(ctx: GossipTaskContext) {
                     }
                     Some(Ok(Event::NeighborDown(_))) => {
                         ctx.neighbor_count
-                            .fetch_update(Ordering::Release, Ordering::Acquire, |n| {
+                            .try_update(Ordering::Release, Ordering::Acquire, |n| {
                                 Some(n.saturating_sub(1))
                             })
                             .ok();

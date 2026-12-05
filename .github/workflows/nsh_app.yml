@@ -63,7 +63,7 @@ on:
 
 env:
   # CLI 版本必须等于根 Cargo.toml 的 nsh-core/nsh-base 版本，否则 CLI 拒绝。
-  NSH_VERSION: 'v0.7.0'
+  NSH_VERSION: 'v0.8.0'
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -160,7 +160,7 @@ jobs:
         # 需 clang + libclang-dev + libgtk-4-dev + libwebkitgtk-6.0-dev（同 nsh 官方 CI 清单）。
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libssl-dev cmake libwayland-dev libxkbcommon-dev clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y build-essential pkg-config libssl-dev cmake libwayland-dev libxkbcommon-dev clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
